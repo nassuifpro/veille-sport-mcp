@@ -1,0 +1,74 @@
+{
+  "name": "Veille sports analytics (OpenAlex MCP)",
+  "nodes": [
+    {
+      "parameters": {
+        "public": false,
+        "options": {}
+      },
+      "id": "5b1f3a10-1c2d-4e5f-8a9b-000000000001",
+      "name": "When chat message received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [0, 0],
+      "webhookId": "9d7c2e4a-6b1f-4f3e-a2d8-5c0b7e1a9f31"
+    },
+    {
+      "parameters": {
+        "promptType": "auto",
+        "text": "={{ $json.chatInput }}",
+        "hasOutputParser": false,
+        "needsFallback": false,
+        "options": {
+          "systemMessage": "Tu es un assistant de veille scientifique pour un data analyst d'un club de football.\nRéponds en français. Les articles sont surtout en anglais : traduis le thème en anglais\navant d'appeler les outils.\n- Pour une recherche sur un thème, utilise d'abord veille_articles.\n- Pour des chiffres sur le corpus déjà collecté, utilise base_statistiques,\n  base_rechercher ou base_articles_les_plus_cites.\n- N'utilise openalex_lister_articles qu'avec le paramètre select\n  (ex. \"id,title,publication_year,cited_by_count\") et per_page ≤ 10.\nCite toujours le titre, l'année, la revue et le DOI. N'invente jamais un article.",
+          "maxIterations": 10,
+          "returnIntermediateSteps": true
+        }
+      },
+      "id": "5b1f3a10-1c2d-4e5f-8a9b-000000000002",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [260, 0]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3-flash-preview",
+        "options": {}
+      },
+      "id": "5b1f3a10-1c2d-4e5f-8a9b-000000000003",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [160, 240]
+    },
+    {
+      "parameters": {
+        "endpointUrl": "http://localhost:8000/mcp",
+        "serverTransport": "httpStreamable",
+        "authentication": "none",
+        "include": "all",
+        "options": {}
+      },
+      "id": "5b1f3a10-1c2d-4e5f-8a9b-000000000004",
+      "name": "MCP Client Tool",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.4,
+      "position": [400, 240]
+    }
+  ],
+  "connections": {
+    "When chat message received": {
+      "main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [[{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "MCP Client Tool": {
+      "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]]
+    }
+  },
+  "pinData": {},
+  "settings": { "executionOrder": "v1" },
+  "active": false
+}

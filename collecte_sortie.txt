@@ -1,0 +1,16 @@
+Requête : 'football analytics'
+  200 articles enregistrés (sur 54204 trouvés par l'API)
+Requête : 'soccer performance analysis'
+  200 articles enregistrés (sur 103221 trouvés par l'API)
+Requête : 'expected goals'
+  200 articles enregistrés (sur 3136919 trouvés par l'API)
+Requête : 'player tracking data'
+  200 articles enregistrés (sur 253026 trouvés par l'API)
+Requête : 'training load monitoring'
+  200 articles enregistrés (sur 600307 trouvés par l'API)
+Requête : 'injury prediction athletes'
+  200 articles enregistrés (sur 31963 trouvés par l'API)
+Requête : 'sports analytics machine learning'
+  200 articles enregistrés (sur 56837 trouvés par l'API)
+Requête : 'talent identification football'
+  200 articles enregistrés (sur 11747 trouvés par l'API)
