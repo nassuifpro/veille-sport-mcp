@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
+<title>Veille sports analytics</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='8' width='3' height='7' rx='1' fill='%23257de0'/%3E%3Crect x='6.5' y='4' width='3' height='11' rx='1' fill='%23257de0'/%3E%3Crect x='12' y='1' width='3' height='14' rx='1' fill='%23257de0'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --surface-0: #f6f7f9; --surface-1: #ffffff; --border: #e3e5e8;
+    --text-primary: #191919; --text-secondary: #666666;
+    --series-1: #257de0; --accent-soft: #e8f1fc; --critical: #dc3c3d;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface-0: #111111; --surface-1: #191919; --border: #2e2e2e;
+      --text-primary: #efefef; --text-secondary: #9c9c9c;
+      --series-1: #338ced; --accent-soft: #1a2a3d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--surface-0); color: var(--text-primary); }
+  header { background: var(--surface-1); border-bottom: 1px solid var(--border); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+  header .wrap { display: flex; justify-content: space-between; align-items: center; gap: 16px;
+                 padding-top: 18px; padding-bottom: 18px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; }
+  header p { margin: 2px 0 0; color: var(--text-secondary); font-size: 14px; }
+  .endpoint { font: 13px ui-monospace, Consolas, monospace; background: var(--accent-soft);
+              padding: 6px 10px; border-radius: 6px; white-space: nowrap; }
+  .endpoint b { color: var(--series-1); }
+  main.wrap { padding-top: 24px; padding-bottom: 48px; }
+  section { margin-bottom: 28px; }
+  h2 { font-size: 16px; margin: 0 0 4px; }
+  .hint { color: var(--text-secondary); font-size: 13px; margin: 0 0 12px; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+  .grid { display: grid; gap: 16px; }
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  .two { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .kpi .label { color: var(--text-secondary); font-size: 13px; }
+  .kpi .value { font-size: 30px; font-weight: 650; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
+
+  /* Barres verticales : articles par année */
+  .vbars { display: flex; align-items: flex-end; gap: 10px; height: 200px; padding-top: 22px;
+           border-bottom: 1px solid var(--border); }
+  .vbar { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+          height: 100%; position: relative; cursor: default; }
+  .vbar .fill { width: 100%; max-width: 44px; background: var(--series-1); border-radius: 4px 4px 0 0; }
+  .vbar .val { font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+  .vbar:hover .fill { filter: brightness(1.12); }
+  .xlabels { display: flex; gap: 10px; }
+  .xlabels span { flex: 1; text-align: center; font-size: 12px; color: var(--text-secondary); padding-top: 6px; }
+
+  /* Barres horizontales : revues, pays */
+  .hbars { display: grid; gap: 8px; }
+  .hrow { display: grid; grid-template-columns: minmax(0, 1fr) 2fr 36px; gap: 10px; align-items: center; font-size: 13px; }
+  .hrow .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hrow .track { height: 12px; }
+  .hrow .fill { height: 100%; background: var(--series-1); border-radius: 0 4px 4px 0; min-width: 2px; }
+  .hrow .n { text-align: right; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .hrow:hover .fill { filter: brightness(1.12); }
+
+  details { margin-top: 12px; font-size: 13px; }
+  summary { cursor: pointer; color: var(--text-secondary); }
+
+  form { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  input, select, button { font: inherit; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border);
+                          background: var(--surface-1); color: var(--text-primary); }
+  input[type=text] { flex: 1; min-width: 220px; }
+  button { background: var(--series-1); border-color: var(--series-1); color: #fff; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--text-secondary); font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  a { color: var(--series-1); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .muted { color: var(--text-secondary); }
+  .badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 999px;
+           background: var(--accent-soft); color: var(--series-1); margin-left: 4px; }
+  .error { color: var(--critical); }
+  .tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px 20px; font-size: 13px; }
+  .tools code { font-weight: 600; }
+  .tip { position: fixed; pointer-events: none; background: var(--text-primary); color: var(--surface-1);
+         padding: 6px 9px; border-radius: 6px; font-size: 12px; display: none; z-index: 10; }
+  footer { color: var(--text-secondary); font-size: 12px; text-align: center; padding-bottom: 30px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div>
+      <h1>Veille scientifique sports analytics</h1>
+      <p>OpenAlex → PostgreSQL → serveur MCP (FastMCP) → agent IA</p>
+    </div>
+    <div class="endpoint">Endpoint MCP : <b>http://localhost:8000/mcp</b></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <div class="grid kpis">
+      <div class="card kpi"><div class="label">Articles collectés</div><div class="value" id="k-articles">…</div></div>
+      <div class="card kpi"><div class="label">Auteurs</div><div class="value" id="k-auteurs">…</div></div>
+      <div class="card kpi"><div class="label">Part en open access</div><div class="value" id="k-oa">…</div></div>
+      <div class="card kpi"><div class="label">Outils MCP exposés</div><div class="value" id="k-outils">…</div></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Articles par année de publication</h2>
+    <p class="hint">Corpus collecté depuis 2018 (8 requêtes, 200 articles max. chacune).</p>
+    <div id="annees"></div>
+  </section>
+
+  <section class="grid two">
+    <div class="card"><h2>Revues les plus présentes</h2><p class="hint">Nombre d'articles</p><div id="revues"></div></div>
+    <div class="card"><h2>Pays des auteurs</h2><p class="hint">Nombre d'articles distincts</p><div id="pays"></div></div>
+  </section>
+
+  <section class="card">
+    <h2>Veille en direct sur OpenAlex <span class="badge">outil veille_articles</span></h2>
+    <p class="hint">Recherche dans toute la base OpenAlex (thème en anglais de préférence).</p>
+    <form id="f-veille">
+      <input type="text" id="theme" value="expected goals" aria-label="Thème">
+      <select id="tri" aria-label="Tri">
+        <option value="cited_by_count:desc">Les plus cités</option>
+        <option value="publication_date:desc">Les plus récents</option>
+        <option value="relevance_score:desc">Les plus pertinents</option>
+      </select>
+      <select id="depuis" aria-label="Depuis l'année">
+        <option value="2018">depuis 2018</option><option value="2022" selected>depuis 2022</option><option value="2024">depuis 2024</option>
+      </select>
+      <button type="submit">Rechercher</button>
+    </form>
+    <div id="r-veille" class="muted">Lancez une recherche.</div>
+  </section>
+
+  <section class="card">
+    <h2>Rechercher dans ma base <span class="badge">outil base_rechercher</span></h2>
+    <p class="hint">Mot-clé cherché dans les titres et résumés des articles collectés.</p>
+    <form id="f-base">
+      <input type="text" id="mot" value="talent" aria-label="Mot-clé">
+      <button type="submit">Rechercher</button>
+    </form>
+    <div id="r-base" class="muted">Lancez une recherche.</div>
+  </section>
+
+  <section class="card">
+    <h2>Articles les plus cités de la base <span class="badge">outil base_articles_les_plus_cites</span></h2>
+    <div id="r-cites" class="muted">Chargement…</div>
+  </section>
+
+  <section class="card">
+    <h2>Outils exposés par le serveur MCP</h2>
+    <p class="hint">Ce sont les outils qu'un agent IA (n8n, Claude Desktop…) découvre en se connectant à l'endpoint.</p>
+    <div id="outils" class="tools muted">Chargement…</div>
+  </section>
+</main>
+
+<footer>Données : OpenAlex (CC0) · Projet universitaire · Serveur FastMCP</footer>
+<div class="tip" id="tip"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => (n ?? 0).toLocaleString("fr-FR");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const paysNom = (() => { try { const d = new Intl.DisplayNames(["fr"], { type: "region" }); return (c) => d.of(c) || c; } catch { return (c) => c; } })();
+
+async function api(url) {
+  const r = await fetch(url);
+  const d = await r.json();
+  if (!r.ok || d.erreur) throw new Error(d.erreur || `HTTP ${r.status}`);
+  return d;
+}
+const erreur = (el, e) => { el.className = "error"; el.textContent = "Erreur : " + e.message; };
+
+// Infobulle partagée
+const tip = $("tip");
+document.addEventListener("mousemove", (e) => {
+  const t = e.target.closest("[data-tip]");
+  if (!t) { tip.style.display = "none"; return; }
+  tip.textContent = t.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + "px";
+  tip.style.top = (e.clientY + 14) + "px";
+});
+
+function tableDonnees(entetes, lignes) {
+  return `<details><summary>Voir les données</summary><table><tr>${entetes.map((h, i) => `<th class="${i ? "num" : ""}">${h}</th>`).join("")}</tr>` +
+    lignes.map((l) => `<tr>${l.map((v, i) => `<td class="${i ? "num" : ""}">${esc(v)}</td>`).join("")}</tr>`).join("") + `</table></details>`;
+}
+
+function barresVerticales(el, donnees) {
+  const entrees = Object.entries(donnees);
+  const max = Math.max(...entrees.map(([, n]) => n));
+  el.innerHTML = `<div class="vbars">` + entrees.map(([a, n]) =>
+      `<div class="vbar" data-tip="${a} : ${fmt(n)} articles"><span class="val">${fmt(n)}</span><div class="fill" style="height:${(n / max) * 100}%"></div></div>`).join("") +
+    `</div><div class="xlabels">${entrees.map(([a]) => `<span>${a}</span>`).join("")}</div>` +
+    tableDonnees(["Année", "Articles"], entrees);
+}
+
+function barresHorizontales(el, donnees, libelle = (x) => x) {
+  const entrees = Object.entries(donnees);
+  const max = Math.max(...entrees.map(([, n]) => n));
+  el.innerHTML = `<div class="hbars">` + entrees.map(([k, n]) =>
+      `<div class="hrow" data-tip="${esc(libelle(k))} : ${fmt(n)}"><span class="name" title="${esc(libelle(k))}">${esc(libelle(k))}</span>` +
+      `<div class="track"><div class="fill" style="width:${(n / max) * 100}%"></div></div><span class="n">${fmt(n)}</span></div>`).join("") +
+    `</div>` + tableDonnees(["", "Articles"], entrees.map(([k, n]) => [libelle(k), n]));
+}
+
+const lienDoi = (doi) => doi ? `<a href="${esc(doi)}" target="_blank" rel="noopener">DOI</a>` : `<span class="muted">—</span>`;
+
+function tableArticles(el, articles, colonnes) {
+  if (!articles.length) { el.className = "muted"; el.textContent = "Aucun article trouvé."; return; }
+  el.className = "";
+  el.innerHTML = `<table><tr><th>Titre</th><th class="num">Année</th><th class="num">Citations</th><th>Revue</th>${colonnes.auteurs ? "<th>Auteurs</th>" : ""}<th></th></tr>` +
+    articles.map((a) => `<tr><td>${esc(a.titre)}</td><td class="num">${esc(a.annee)}</td><td class="num">${fmt(a.citations)}</td>` +
+      `<td>${esc(a.revue) || '<span class="muted">—</span>'}</td>${colonnes.auteurs ? `<td>${esc((a.auteurs || []).join(", "))}</td>` : ""}<td>${lienDoi(a.doi)}</td></tr>`).join("") + `</table>`;
+}
+
+async function chargerStatistiques() {
+  try {
+    const s = await api("/api/statistiques");
+    $("k-articles").textContent = fmt(s.nb_articles);
+    $("k-auteurs").textContent = fmt(s.nb_auteurs);
+    $("k-oa").textContent = (s.part_open_access_pct ?? 0).toLocaleString("fr-FR") + " %";
+    barresVerticales($("annees"), s.articles_par_annee);
+    barresHorizontales($("revues"), s.top_revues);
+    barresHorizontales($("pays"), s.top_pays, paysNom);
+  } catch (e) { ["annees", "revues", "pays"].forEach((id) => erreur($(id), e)); }
+}
+
+async function chargerPlusCites() {
+  try { tableArticles($("r-cites"), await api("/api/plus_cites?limite=10"), {}); }
+  catch (e) { erreur($("r-cites"), e); }
+}
+
+async function chargerOutils() {
+  try {
+    const outils = await api("/api/outils");
+    $("k-outils").textContent = outils.length;
+    const el = $("outils"); el.className = "tools";
+    el.innerHTML = outils.map((o) => `<div><code>${esc(o.nom)}</code><br><span class="muted">${esc(o.description)}</span></div>`).join("");
+  } catch (e) { erreur($("outils"), e); }
+}
+
+$("f-veille").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const btn = ev.submitter, el = $("r-veille");
+  btn.disabled = true; el.className = "muted"; el.textContent = "Interrogation d'OpenAlex…";
+  const q = new URLSearchParams({ theme: $("theme").value, tri: $("tri").value, depuis_annee: $("depuis").value, nombre: 10 });
+  try { tableArticles(el, await api("/api/veille?" + q), { auteurs: true }); }
+  catch (e) { erreur(el, e); }
+  btn.disabled = false;
+});
+
+$("f-base").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const btn = ev.submitter, el = $("r-base");
+  btn.disabled = true;
+  try { tableArticles(el, await api("/api/rechercher?" + new URLSearchParams({ mot_cle: $("mot").value, limite: 10 })), {}); }
+  catch (e) { erreur(el, e); }
+  btn.disabled = false;
+});
+
+chargerStatistiques();
+chargerPlusCites();
+chargerOutils();
+</script>
+</body>
+</html>

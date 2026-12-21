@@ -5,12 +5,15 @@
 2. Outils métier ajoutés à la main : une recherche compacte sur l'API
    et des requêtes sur la base locale remplie par collect.py.
 
+3. Une interface web (http://localhost:8000/) qui appelle les mêmes fonctions que les outils.
+
 Lancement :
-    python mcp_server.py            # HTTP sur http://localhost:8000/mcp (pour n8n)
+    python mcp_server.py            # MCP : http://localhost:8000/mcp ; site : http://localhost:8000/
     python mcp_server.py --stdio    # stdio (Claude Desktop, MCP Inspector en mode stdio)
 """
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -19,6 +22,8 @@ from dotenv import load_dotenv
 from fastmcp import FastMCP
 from fastmcp.server.providers.openapi import MCPType, RouteMap
 from sqlalchemy import desc, func, or_
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse
 
 from db import Article, AuteurArticle, Auteur, Session, init_db
 
@@ -191,6 +196,68 @@ def base_articles_les_plus_cites(depuis_annee: int = 2018, limite: int = 10) -> 
                   .order_by(desc(Article.nb_citations)).limit(limite).all())
         return [{"titre": a.titre, "annee": a.annee, "citations": a.nb_citations,
                  "revue": a.revue, "doi": a.doi} for a in lignes]
+
+
+# --------------------------------------------------------------------------
+# 3. Interface web (http://localhost:8000/) : mêmes fonctions que les outils MCP
+# --------------------------------------------------------------------------
+WEB = Path(__file__).with_name("web")
+
+
+def _entier(request, nom, defaut):
+    try:
+        return int(request.query_params.get(nom, defaut))
+    except ValueError:
+        return defaut
+
+
+async def _repondre(fonction, *args, **kwargs):
+    """Exécute une fonction-outil et renvoie son résultat en JSON (ou l'erreur lisible)."""
+    try:
+        resultat = fonction(*args, **kwargs)
+        if hasattr(resultat, "__await__"):
+            resultat = await resultat
+        return JSONResponse(resultat)
+    except Exception as e:  # affiché dans la page plutôt qu'une erreur 500 muette
+        return JSONResponse({"erreur": f"{type(e).__name__} : {e}"}, status_code=500)
+
+
+@mcp.custom_route("/", methods=["GET"])
+async def page_accueil(request: Request):
+    return FileResponse(WEB / "index.html")
+
+
+@mcp.custom_route("/api/statistiques", methods=["GET"])
+async def api_statistiques(request: Request):
+    return await _repondre(base_statistiques)
+
+
+@mcp.custom_route("/api/plus_cites", methods=["GET"])
+async def api_plus_cites(request: Request):
+    return await _repondre(base_articles_les_plus_cites,
+                           _entier(request, "depuis_annee", 2018), _entier(request, "limite", 10))
+
+
+@mcp.custom_route("/api/rechercher", methods=["GET"])
+async def api_rechercher(request: Request):
+    return await _repondre(base_rechercher, request.query_params.get("mot_cle", ""),
+                           _entier(request, "limite", 10))
+
+
+@mcp.custom_route("/api/veille", methods=["GET"])
+async def api_veille(request: Request):
+    return await _repondre(veille_articles, request.query_params.get("theme", ""),
+                           _entier(request, "depuis_annee", 2022), _entier(request, "nombre", 10),
+                           request.query_params.get("tri", "cited_by_count:desc"))
+
+
+@mcp.custom_route("/api/outils", methods=["GET"])
+async def api_outils(request: Request):
+    outils = await mcp.list_tools()
+    def premiere_phrase(texte):
+        texte = " ".join((texte or "").split())
+        return re.split(r"(?<!\bex)\.\s", texte)[0].rstrip(".") + "."  # ne coupe pas après « ex. »
+    return JSONResponse([{"nom": t.name, "description": premiere_phrase(t.description)} for t in outils])
 
 
 if __name__ == "__main__":

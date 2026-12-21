@@ -1,95 +1,140 @@
-# Veille scientifique sports analytics : OpenAlex × MCP × agent IA
+# Veille scientifique sports analytics
+### OpenAlex × MCP × agent IA
 
-**Usage :** permettre à un analyste d'un club ou d'une agence sportive d'interroger en langage naturel la littérature scientifique en sports analytics (expected goals, charge d'entraînement, prédiction de blessures…) pour alimenter sa veille.
+Un analyste de club ou d'agence sportive interroge en langage naturel la littérature scientifique en *sports analytics* (expected goals, charge d'entraînement, prédiction de blessures, détection de talents…) pour alimenter sa veille.
 
-```
-OpenAlex API ──► collect.py ──► PostgreSQL ◄──┐
-     ▲                                        │
-     └──────── mcp_server.py (FastMCP) ───────┘
-                    ▲  http://localhost:8000/mcp
-                    │
-              Agent n8n (AI Agent + MCP Client Tool + LLM)
-```
-
-| Fichier | Rôle |
-|---|---|
-| `collect.py` | Interroge `/works` (recherche, filtres, pagination par curseur) et stocke les articles |
-| `db.py` | Schéma relationnel : `articles`, `auteurs`, `auteurs_articles`, `mots_cles`, `journal_collecte` |
-| `mcp_server.py` | Serveur MCP : 6 outils générés depuis l'OpenAPI officielle + 4 outils métier |
-| `sql/requetes_exemples.sql` | Requêtes SQL pour les captures du rapport |
+![Interface web du projet](docs/captures/site_tableau_de_bord.png)
 
 ---
 
-## 1. Installation (Windows, Python 3.11 ou plus)
+## Sommaire
+1. [Architecture](#1-architecture)
+2. [Démarrage rapide](#2-démarrage-rapide)
+3. [Structure du dépôt](#3-structure-du-dépôt)
+4. [Ce que fait l'application](#4-ce-que-fait-lapplication)
+5. [Résultats de la collecte](#5-résultats-de-la-collecte)
+6. [Agent IA n8n](#6-agent-ia-n8n)
+7. [Choix techniques](#7-choix-techniques)
+8. [Limites](#8-limites)
+
+---
+
+## 1. Architecture
+
+```
+ API OpenAlex ──► collect.py ──► PostgreSQL (veille_sport)
+      ▲                                │
+      │                                ▼
+      └─────────────── mcp_server.py (FastMCP) ───────────────┐
+                        │                                     │
+           http://localhost:8000/mcp              http://localhost:8000/
+                        │                                     │
+           Agent IA (n8n, Claude Desktop,           Interface web
+           MCP Inspector…)                          (navigateur)
+```
+
+| Étape | Rôle |
+|---|---|
+| **Collecte** (`collect.py`) | Interroge `/works` d'OpenAlex (recherche, filtres, pagination par curseur) et stocke les articles |
+| **Stockage** (`db.py`) | Schéma relationnel PostgreSQL : `articles`, `auteurs`, `auteurs_articles`, `mots_cles`, `journal_collecte` |
+| **Exposition** (`mcp_server.py`) | Serveur MCP : 6 outils générés depuis l'OpenAPI officielle d'OpenAlex + 4 outils métier, et une interface web |
+| **Agent** (`n8n/`) | Workflow n8n : chat → agent IA (Gemini) → outils MCP |
+
+## 2. Démarrage rapide
+
+Prérequis : Python ≥ 3.11 et PostgreSQL. Commandes pour Windows / PowerShell.
 
 ```powershell
-cd veille-sport-mcp
+# 1. Installation
 python -m venv .venv
-.venv\Scripts\activate          # macOS/Linux : source .venv/bin/activate
+.venv\Scripts\activate
 pip install -r requirements.txt
-copy .env.example .env          # macOS/Linux : cp .env.example .env
+copy .env.example .env      # puis renseigner OPENALEX_API_KEY et le mot de passe dans DATABASE_URL
+
+# 2. Collecte : 8 requêtes × 200 articles (les tables sont créées automatiquement)
+python collect.py
+
+# 3. Lancement : serveur MCP et interface web
+python mcp_server.py
 ```
 
-Dans `.env` :
-- **OPENALEX_API_KEY** : clé gratuite. Créer un compte sur openalex.org, puis la copier depuis openalex.org/settings/api. Sans clé, le quota est minime et la pagination par curseur est impossible.
-- **DATABASE_URL** : créer d'abord la base (`CREATE DATABASE veille_sport;` dans pgAdmin). Si PostgreSQL pose problème, laisser la ligne vide : SQLite sera utilisé automatiquement.
+Ensuite :
+- 🌐 **Interface web** : http://localhost:8000/
+- 🔌 **Endpoint MCP** (pour un agent) : http://localhost:8000/mcp
+- ✅ **Test du serveur**, dans un 2e terminal : `python test_mcp.py`
 
-## 2. Collecte
+> Créer une clé OpenAlex gratuite : https://openalex.org/settings/api. Créer la base : `CREATE DATABASE veille_sport;`. Sans `DATABASE_URL`, SQLite est utilisé automatiquement.
 
-```powershell
-python collect.py --max 200          # 8 requêtes × 200 articles max ≈ 1 600 articles
-python collect.py --requete "expected goals" --max 100
+## 3. Structure du dépôt
+
+```
+veille-sport-mcp/
+├── collect.py               Collecte OpenAlex → base
+├── db.py                    Modèle de données (SQLAlchemy)
+├── mcp_server.py            Serveur MCP + interface web
+├── test_mcp.py              Client de test du serveur MCP
+├── requirements.txt
+├── .env.example             Modèle de configuration (copier en .env)
+├── web/
+│   └── index.html           Interface web (tableau de bord + recherches)
+├── n8n/
+│   └── n8n_workflow.json    Agent IA importable dans n8n
+├── sql/
+│   └── requetes_exemples.sql
+└── docs/
+    ├── RESULTATS.md         Chiffres de la collecte + sortie du test MCP
+    ├── CHANGEMENTS.md       Difficultés rencontrées et corrections
+    ├── collecte_sortie.txt  Sortie du terminal de la collecte
+    └── captures/            Captures d'écran
 ```
 
-Les tables sont créées automatiquement. Une collecte relancée met les articles à jour sans doublon (`merge` sur la clé primaire OpenAlex).
+## 4. Ce que fait l'application
 
-## 3. Serveur MCP
+### Interface web (http://localhost:8000/)
+- Indicateurs : nombre d'articles, d'auteurs, part en open access, nombre d'outils MCP
+- Graphiques : articles par année, revues principales, pays des auteurs
+- **Veille en direct** sur OpenAlex (outil `veille_articles`)
+- **Recherche dans la base** (outil `base_rechercher`) et articles les plus cités
 
-```powershell
-python mcp_server.py                 # HTTP : http://localhost:8000/mcp
-python mcp_server.py --stdio         # stdio (Claude Desktop, etc.)
-```
+![Recherches dans l'interface](docs/captures/site_recherches.png)
 
-Au premier lancement, la spécification OpenAPI est téléchargée et mise en cache dans `openalex_openapi.json`.
-
-**Test sans agent (et capture d'écran) : MCP Inspector**
-```powershell
-npx @modelcontextprotocol/inspector
-```
-Choisir *Transport : Streamable HTTP*, URL `http://localhost:8000/mcp`, puis *Connect*, onglet *Tools*, *List Tools*. Lancer ensuite `veille_articles` avec `theme = expected goals`.
-
-### Outils exposés
+### Outils MCP exposés (10)
 
 | Outil | Origine | Description |
 |---|---|---|
-| `openalex_lister_articles` | OpenAPI → `GET /works` | recherche brute (search, filter, select, per_page) |
-| `openalex_detail_article` | OpenAPI → `GET /works/{id}` | fiche complète d'un article |
-| `openalex_lister_auteurs` / `openalex_detail_auteur` | OpenAPI → `/authors` | auteurs |
-| `openalex_lister_topics` | OpenAPI → `/topics` | thématiques |
-| `openalex_lister_revues` | OpenAPI → `/sources` | revues |
-| `veille_articles` | métier | recherche compacte : titre, année, citations, revue, 3 auteurs, DOI |
-| `base_rechercher` | métier (BDD) | mot-clé dans les titres et résumés stockés |
-| `base_statistiques` | métier (BDD) | volumes par année, top revues, topics, pays, % open access |
-| `base_articles_les_plus_cites` | métier (BDD) | classement par citations |
+| `veille_articles` | métier | Recherche compacte sur OpenAlex : titre, année, citations, revue, 3 auteurs, DOI |
+| `base_rechercher` | métier (base) | Mot-clé dans les titres et résumés stockés |
+| `base_statistiques` | métier (base) | Volumes par année, revues, topics, pays, % open access |
+| `base_articles_les_plus_cites` | métier (base) | Classement par citations |
+| `openalex_lister_articles` | OpenAPI → `GET /works` | Recherche brute (search, filter, select, per_page) |
+| `openalex_detail_article` | OpenAPI → `GET /works/{id}` | Fiche complète d'un article |
+| `openalex_lister_auteurs` | OpenAPI → `GET /authors` | Auteurs |
+| `openalex_detail_auteur` | OpenAPI → `GET /authors/{id}` | Fiche d'un auteur |
+| `openalex_lister_topics` | OpenAPI → `GET /topics` | Thématiques |
+| `openalex_lister_revues` | OpenAPI → `GET /sources` | Revues |
 
-Choix techniques à expliquer dans le rapport :
-- **Liste blanche de routes** (`RouteMap`) : la spécification compte plus de 50 routes (changefiles, rate-limit…). Les exposer toutes noierait l'agent.
-- **Clé API masquée** : la spécification déclare `api_key` obligatoire sur chaque route. Le serveur la retire de la spécification et l'injecte dans le client HTTP. L'agent (et donc le LLM) ne voit jamais la clé.
-- **`validate_output=False`** : les réponses réelles ne respectent pas toujours le schéma publié.
-- **Outil `veille_articles`** : les outils générés renvoient des objets JSON très volumineux qui saturent le contexte du LLM. L'outil métier ne renvoie que l'essentiel.
+## 5. Résultats de la collecte
 
-## 4. Agent n8n
+| Indicateur | Valeur |
+|---|---|
+| Articles uniques | **1 560** |
+| Auteurs | **4 973** |
+| Mots-clés (liens article–mot-clé / distincts) | **13 402** / 5 155 |
+| Articles en open access | **82,3 %** |
+| Articles avec résumé | 91,7 % |
 
-1. Lancer n8n : `npx n8n` (Node.js 20 ou plus), puis ouvrir http://localhost:5678.
-   Avec Docker : `docker run -it --rm -p 5678:5678 n8nio/n8n`. Dans ce cas, l'URL MCP devient `http://host.docker.internal:8000/mcp`.
-2. Créer un workflow avec 4 nœuds :
-   - **When chat message received** (Chat Trigger)
-   - **AI Agent**, relié au trigger
-   - sous *Chat Model* : **Google Gemini Chat Model**, avec une clé gratuite sur aistudio.google.com (ou OpenAI)
-   - sous *Tool* : **MCP Client Tool**. *Endpoint* : `http://localhost:8000/mcp`, *Server Transport* : HTTP Streamable, *Authentication* : None, *Tools to include* : All
-   - (optionnel) sous *Memory* : **Simple Memory**
-3. Dans *AI Agent*, puis *Options*, puis *System Message* :
+Le détail (journal de collecte, articles par année, top revues, pays, articles les plus cités) est dans [docs/RESULTATS.md](docs/RESULTATS.md).
 
+## 6. Agent IA n8n
+
+Le workflow [n8n/n8n_workflow.json](n8n/n8n_workflow.json) relie **Chat Trigger → AI Agent**, avec un **Google Gemini Chat Model** et un **MCP Client Tool** (endpoint `http://localhost:8000/mcp`, transport HTTP Streamable).
+
+1. `npx n8n` (Node.js ≥ 20), puis ouvrir http://localhost:5678.
+2. *Create workflow* → **⋯** → *Import from File…* → `n8n/n8n_workflow.json`.
+3. Nœud *Google Gemini Chat Model* → *Create new credential*, puis coller une clé gratuite créée sur https://aistudio.google.com/apikey.
+4. *Open chat* et poser une question, par exemple : « Quels sont les articles les plus cités sur les expected goals depuis 2022 ? »
+
+Message système de l'agent, déjà inclus dans le workflow :
 ```
 Tu es un assistant de veille scientifique pour un data analyst d'un club de football.
 Réponds en français. Les articles sont surtout en anglais : traduis le thème en anglais
@@ -102,30 +147,23 @@ avant d'appeler les outils.
 Cite toujours le titre, l'année, la revue et le DOI. N'invente jamais un article.
 ```
 
-4. Cliquer sur *Open chat*. Questions de démonstration :
-   - « Quels sont les articles les plus cités sur les expected goals depuis 2022 ? »
-   - « Trouve les publications les plus récentes sur la charge d'entraînement chez les footballeurs. »
-   - « Dans ma base, combien d'articles par année et quelles revues dominent ? »
-   - « Y a-t-il des articles sur la détection de talents dans ma base ? Donne les 5 plus cités. »
+> **Implémentation partielle.** Sur la machine de développement, n8n (plus de 3 Go installé) n'a pas pu être installé faute de place disque : voir [docs/CHANGEMENTS.md](docs/CHANGEMENTS.md). La chaîne agent → MCP est démontrée par `test_mcp.py` et par **MCP Inspector** (`npx @modelcontextprotocol/inspector`, transport *streamable-http*, URL `http://localhost:8000/mcp`), qui découvrent et appellent les outils comme le ferait un agent.
 
-Pour le rapport, faire des captures du workflow, de la conversation et des étapes de l'agent (n8n affiche les appels d'outils dans les logs du nœud AI Agent).
+## 7. Choix techniques
 
-## 5. Exemples de requêtes HTTP (pour le rapport)
+- **Liste blanche de routes** (`RouteMap`) : la spécification OpenAlex compte plus de 50 routes. Les exposer toutes noierait l'agent.
+- **Clé API masquée** : le serveur retire `api_key` de la spécification et l'injecte lui-même dans le client HTTP. L'agent (et donc le LLM) ne voit jamais la clé.
+- **Tri par pertinence** : la recherche plein texte d'OpenAlex renvoie des millions de résultats. Trier directement par citations faisait remonter des articles hors sujet (statistiques du cancer, NumPy…).
+- **Outil `veille_articles`** : les outils générés depuis l'OpenAPI renvoient des JSON volumineux qui saturent le contexte du LLM. L'outil métier ne renvoie que l'essentiel.
+- **`validate_output=False`** : les réponses réelles d'OpenAlex ne respectent pas toujours le schéma publié.
+- **Colonne `brut` en JSONB** : la réponse brute de l'API est conservée et peut être interrogée en SQL (`brut->'primary_location'->...`).
 
-```
-GET https://api.openalex.org/works?search=expected%20goals
-    &filter=from_publication_date:2018-01-01,type:article|review
-    &select=id,title,publication_year,cited_by_count
-    &sort=cited_by_count:desc&per_page=10&api_key=VOTRE_CLE
+## 8. Limites
 
-GET https://api.openalex.org/works/W2741809807?api_key=VOTRE_CLE
-GET https://api.openalex.org/works?search=training%20load&group_by=publication_year&api_key=VOTRE_CLE
-GET https://api.openalex.org/rate-limit?api_key=VOTRE_CLE
-```
+- La recherche plein texte reste large : quelques articles hors sujet très cités subsistent (cosmologie, médecine).
+- `nb_resultats_api` (le `meta.count` d'OpenAlex) surestime le volume réel du sujet.
+- Le tri par pertinence surreprésente les années récentes.
+- Il manque le résumé pour environ 8 % des articles (les éditeurs ne le diffusent pas).
+- La qualité de l'agent dépend du LLM : un petit modèle peut appeler les outils bruts sans `select`.
 
-## 6. Limites connues
-
-- Quota de la clé gratuite : budget quotidien limité. Une recherche consomme plus qu'une lecture par identifiant.
-- Résumés absents pour une partie des articles (éditeurs qui ne les diffusent pas).
-- La recherche plein texte d'OpenAlex est large : certains résultats parlent d'autres sports ou de football américain.
-- L'agent dépend de la qualité du LLM pour choisir le bon outil. Un petit modèle peut appeler les outils bruts sans `select`.
+Toutes les difficultés et corrections sont détaillées dans [docs/CHANGEMENTS.md](docs/CHANGEMENTS.md).

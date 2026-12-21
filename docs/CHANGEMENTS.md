@@ -46,9 +46,11 @@ Ce fichier recense les problèmes rencontrés en faisant tourner le projet de bo
 ## Fichiers ajoutés
 
 - `test_mcp.py` : client `fastmcp.Client` qui vérifie les 10 outils et appelle `veille_articles`, `base_statistiques` et `base_rechercher`.
-- `n8n_workflow.json` : workflow n8n importable (Chat Trigger → AI Agent, avec Google Gemini Chat Model et MCP Client Tool). Les types de nœuds et les noms de paramètres ont été vérifiés dans le code source de n8n (branche master) : `chatTrigger` v1.5, `agent` v3.1, `lmChatGoogleGemini` v1.2, `mcpClientTool` v1.4 (`endpointUrl`, `serverTransport: httpStreamable`, `authentication: none`, `include: all`).
-- `RESULTATS.md` : chiffres de la collecte et sorties du test MCP.
-- `collecte_sortie.txt` : sortie du terminal de `python collect.py`.
+- `web/index.html` et routes `/` et `/api/*` dans `mcp_server.py` : interface web servie par le même serveur (http://localhost:8000/). Elle remplace n8n pour la démonstration visuelle, puisque n8n n'a pas pu être installé. Les routes appellent exactement les mêmes fonctions que les outils MCP (`veille_articles`, `base_rechercher`, `base_statistiques`, `base_articles_les_plus_cites`) et listent les outils exposés (`/api/outils`).
+- `n8n/n8n_workflow.json` : workflow n8n importable (Chat Trigger → AI Agent, avec Google Gemini Chat Model et MCP Client Tool). Les types de nœuds et les noms de paramètres ont été vérifiés dans le code source de n8n (branche master) : `chatTrigger` v1.5, `agent` v3.1, `lmChatGoogleGemini` v1.2, `mcpClientTool` v1.4 (`endpointUrl`, `serverTransport: httpStreamable`, `authentication: none`, `include: all`).
+- `docs/RESULTATS.md` : chiffres de la collecte et sorties du test MCP.
+- `docs/collecte_sortie.txt` : sortie du terminal de `python collect.py`.
+- Le dépôt a été rangé en dossiers (`docs/`, `n8n/`, `web/`, `sql/`). Les scripts Python restent à la racine pour garder les commandes `python collect.py`, `python mcp_server.py` et `python test_mcp.py`.
 
 ## Limites constatées (pour la partie critique du rapport)
 
